@@ -1,3 +1,5 @@
+> Historical upstream design record. The current quota admission contract and compatibility limits are documented in [QUOTA-ADMISSION.txt](QUOTA-ADMISSION.txt); current verified results are in [VALIDATION.txt](VALIDATION.txt). Older permissive routing descriptions below are superseded.
+
 # Verification run, 2026-11-06
 
 Instance: the maintainer's local Paperclip `2026.1023.0`, `local_trusted` mode, port 3100. Real providers only: **OpenDesign Pro** (`amr-link.open-design.ai/v1`) and **Command Code GOAT** (`api.commandcode.ai/provider/v1`), both connected with the keys already on this machine and both reporting `connected`.

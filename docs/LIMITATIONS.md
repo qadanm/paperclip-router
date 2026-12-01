@@ -1,3 +1,5 @@
+> Historical upstream design record. The current quota admission contract and compatibility limits are documented in [QUOTA-ADMISSION.txt](QUOTA-ADMISSION.txt); current verified results are in [VALIDATION.txt](VALIDATION.txt). Older permissive routing descriptions below are superseded.
+
 # Limitations
 
 Host constraints, not defects. Every one is visible in the product rather than silent.

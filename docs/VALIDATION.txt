@@ -1,0 +1,35 @@
+QUOTA CORRECTION: VERIFIED SCOPE AND RESULTS
+
+Validated on November 30, 2026. Tested host: Paperclip 2026.1117.0.
+Node: Windows 24.18.1 and Ubuntu WSL 24.22.3.
+
+133 unit tests in 14 files passed, including the manifest schema, threshold equality,
+five-hour/weekly limits, provider denial signals, stale/unknown/malformed usage,
+identity mismatch, absent authorization, pins, dry run, concurrent/duplicate holds,
+configuration failures and a quota event racing admission.
+8 protocol tests passed through the actual SDK, including the installed WSL SDK.
+Strict TypeScript check, build and production-dependency-only smoke check passed.
+Public dependency advisory checks returned zero known runtime/development advisories
+with the pinned lockfile. These checks are not a complete dependency security audit.
+
+14 separate isolated staging checks passed against a real database/host service and
+an installed corrected worker policy through a test-only bridge. Usage supplied to
+the bridge and connection metadata were synthetic, with no credential secrets and
+no model runs. Checks covered threshold selection, durable pins across service
+instances, exhausted pin deferral, fresh-evidence resumption on the same account,
+profile-edit continuity, stale evidence, all-member threshold deferral, revoked grant
+denial, company boundary denial, persisted recovery while a pool is disabled,
+company hold retention despite fresh healthy data, worker restart persistence,
+explicit synthetic clearance, and zero credential/model-run records.
+
+Supported non-inference usage inspection was also exercised separately. No account
+identifiers, observations, credentials, business metrics or instance configuration
+are included in this repository. The environment-specific staging bridge is not a
+shipped runtime feature and is not part of this patch.
+
+Not verified: an actual provider conversation/session, model execution, paid billing,
+complete live retry scheduling, lossless event delivery, durable-state outage recovery,
+or another Paperclip host release. Production rollout is not implied by these results.
+
+Six deterministic policy comparisons against the exact upstream baseline are
+reproducible with scripts/reproduce-quota-policy.mjs. See QUOTA-REGRESSIONS.txt.

@@ -1,13 +1,4 @@
-/**
- * Allowance windows as Paperclip reports them, reduced to what routing needs.
- *
- * The host attaches these observations per candidate connection. They are
- * provider statements, not our estimates, so the only correct answers here are
- * "observed", "unknown", or "observed and blocked". Never turn a missing or
- * stale observation into a healthy account, and never into an exhausted one:
- * the first burns allowance the user paid for, the second deadlocks a company.
- */
-
+/** Sanitized provider observations only; no credentials or provider calls. */
 export interface WindowUsage {
   readonly id: string
   readonly label: string
@@ -17,101 +8,77 @@ export interface WindowUsage {
   readonly usedPercent: number | null
   readonly remainingPercent: number | null
   readonly limitReached: boolean | null
-  /** Present only when the provider states admission explicitly. */
   readonly allowed?: boolean | null
+  readonly used?: number | null
+  readonly limit?: number | null
+  readonly remaining?: number | null
 }
-
 export interface MemberUsage {
   readonly status: "ok" | "unsupported" | "unavailable" | "error"
   readonly checkedAt: string
   readonly limits: ReadonlyArray<WindowUsage>
 }
-
-export type UsageState = "unknown" | "ok" | "blocked"
-
 export interface UsageAssessment {
-  readonly state: UsageState
-  /** 0..1.5 relative cost proxy. 1 is neutral. Lower means cheaper to spend. */
+  readonly state: "unknown" | "ok" | "blocked"
   readonly pressure: number
-  /** Fill fraction per observed window, 0..1. Used by the safety margin. */
   readonly fills: readonly number[]
   readonly notes: string[]
+  readonly retryAt?: string
 }
-
-/** An observation older than this is not evidence of anything. */
-const STALE_MS = 15 * 60_000
-
-const fillOf = (w: WindowUsage): number | null => {
-  if (w.usedPercent !== null) return Math.max(0, Math.min(1, w.usedPercent / 100))
-  if (w.remainingPercent !== null) return Math.max(0, Math.min(1, 1 - w.remainingPercent / 100))
-  return null
-}
-
-export const assessUsage = (usage: MemberUsage | undefined, now: Date): UsageAssessment => {
-  if (!usage) return { state: "unknown", pressure: 1, fills: [], notes: ["usage was not observed"] }
-  if (usage.status !== "ok") {
-    return { state: "unknown", pressure: 1, fills: [], notes: [`usage is ${usage.status}`] }
-  }
-  const observedAt = Date.parse(usage.checkedAt)
-  if (!Number.isFinite(observedAt) || now.getTime() - observedAt > STALE_MS) {
-    return { state: "unknown", pressure: 1, fills: [], notes: ["usage observation is stale"] }
-  }
-  const observed = usage.limits.filter((w) => fillOf(w) !== null || w.limitReached === true || w.allowed === false)
-  if (observed.length === 0) return { state: "unknown", pressure: 1, fills: [], notes: ["usage reported no windows"] }
-
-  const blocked = observed.filter((w) => w.limitReached === true || w.allowed === false)
-  if (blocked.length > 0) {
-    return {
-      state: "blocked",
-      pressure: 1.5,
-      fills: blocked.map(() => 1),
-      notes: blocked.map((w) => `${w.label} limit reached`),
-    }
-  }
-
-  const notes: string[] = []
+export const USAGE_MAX_AGE_MS = 60_000
+export const RECHECK_MS = 60_000
+// Ordinary Codex tasks: never draw on code-review allowance or paid overage.
+// Unknown scopes remain applicable conservatively.
+const applicable = (w: WindowUsage) => w.scope !== "code_review" && w.scope !== "overage"
+const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n)
+const fillOf = (w: WindowUsage): number | undefined => {
   const fills: number[] = []
-  let total = 0
-  for (const w of observed) {
-    const fill = fillOf(w) ?? 0.5
-    // Proximity: allowance that resets soon is cheap to spend because the
-    // alternative is losing it. Allowance that resets late costs full price.
-    const resetAt = w.resetsAt ? Date.parse(w.resetsAt) : Number.NaN
-    const windowMs = w.windowSeconds && w.windowSeconds > 0 ? w.windowSeconds * 1000 : null
-    let proximity = 1
-    if (Number.isFinite(resetAt) && windowMs) {
-      const untilReset = Math.max(0, resetAt - now.getTime())
-      proximity = Math.max(0.25, Math.min(1.5, untilReset / windowMs))
-    }
-    total += fill * proximity
-    fills.push(fill)
-    const pct = Math.round(fill * 100)
-    if (Number.isFinite(resetAt) && resetAt > now.getTime()) {
-      const hours = Math.round((resetAt - now.getTime()) / 3_600_000)
-      notes.push(`${w.label} ${pct}% used, resets in ${hours < 48 ? `${hours}h` : `${Math.round(hours / 24)}d`}`)
-    } else {
-      notes.push(`${w.label} ${pct}% used`)
-    }
-  }
-  return { state: "ok", pressure: total / observed.length, fills, notes }
+  if (finite(w.usedPercent) && w.usedPercent >= 0) fills.push(w.usedPercent / 100)
+  if (finite(w.remainingPercent) && w.remainingPercent >= 0 && w.remainingPercent <= 100) fills.push(1 - w.remainingPercent / 100)
+  if (finite(w.used) && w.used >= 0 && finite(w.limit) && w.limit > 0) fills.push(w.used / w.limit)
+  if (finite(w.remaining) && w.remaining >= 0 && finite(w.limit) && w.limit > 0) fills.push(1 - w.remaining / w.limit)
+  return fills.length ? Math.max(...fills) : undefined
 }
-
-/**
- * The soonest future reset among the windows that are actually blocking. A
- * member is blocked by one window, and waking on a different window's reset
- * would re-attempt into the same cap.
- */
-export const earliestReset = (usages: ReadonlyArray<MemberUsage | undefined>, now: Date): Date | undefined => {
-  let earliest: number | undefined
-  for (const usage of usages) {
-    if (!usage || usage.status !== "ok") continue
-    for (const w of usage.limits) {
-      const blocking = w.limitReached === true || w.allowed === false
-      if (!blocking || !w.resetsAt) continue
-      const at = Date.parse(w.resetsAt)
-      if (!Number.isFinite(at) || at <= now.getTime()) continue
-      if (earliest === undefined || at < earliest) earliest = at
+export const assessUsage = (usage: MemberUsage | undefined, now: Date, threshold = 100): UsageAssessment => {
+  const unknown = (note: string): UsageAssessment => ({ state: "unknown", pressure: 1, fills: [], notes: [note] })
+  if (!Number.isFinite(now.getTime()) || !finite(threshold) || threshold <= 0 || threshold > 100) return unknown("invalid admission configuration or clock")
+  if (!usage || usage.status !== "ok") return unknown(`usage is ${usage?.status ?? "missing"}`)
+  const observedAt = Date.parse(usage.checkedAt)
+  if (!Number.isFinite(observedAt) || observedAt > now.getTime() || now.getTime() - observedAt > USAGE_MAX_AGE_MS) return unknown("usage observation is stale or has an invalid timestamp")
+  const windows = usage.limits.filter(applicable)
+  if (!windows.length) return unknown("no applicable subscription usage windows")
+  const fills: number[] = [], pressures: number[] = [], notes: string[] = [], resets: number[] = []
+  let blocked = false, incomplete = false
+  for (const w of windows) {
+    const metrics = [w.usedPercent, w.remainingPercent, w.used, w.limit, w.remaining]
+    if (metrics.some(v => v != null && (!finite(v) || v < 0)) || (w.remainingPercent != null && w.remainingPercent > 100)) incomplete = true
+    const fill = fillOf(w)
+    const reset = w.resetsAt === null ? NaN : Date.parse(w.resetsAt)
+    // An old snapshot never proves that a window has reset.
+    if (w.resetsAt !== null && (!Number.isFinite(reset) || (reset <= now.getTime() && observedAt < reset))) incomplete = true
+    if (fill !== undefined) {
+      fills.push(fill)
+      const duration = w.windowSeconds && w.windowSeconds > 0 ? w.windowSeconds * 1000 : null
+      const proximity = Number.isFinite(reset) && duration ? Math.max(0.25, Math.min(1.5, Math.max(0, reset - now.getTime()) / duration)) : 1
+      pressures.push(fill * proximity)
+    }
+    const hardLimit = w.limitReached === true || w.allowed === false || (fill !== undefined && fill >= 1) || w.remaining === 0
+    if (hardLimit || (fill !== undefined && fill * 100 >= threshold)) {
+      blocked = true
+      notes.push(`${w.label}: ${hardLimit ? "provider limit reached" : `at or above ${threshold}% admission threshold`}`)
+      resets.push(Number.isFinite(reset) && reset > now.getTime() ? reset : now.getTime() + RECHECK_MS)
+    } else if (fill === undefined && w.allowed !== true && w.limitReached !== false) {
+      incomplete = true
+      notes.push(`${w.label}: usage unavailable`)
     }
   }
-  return earliest === undefined ? undefined : new Date(earliest)
+  // Latest blocking reset within an account; both five-hour and weekly matter.
+  if (blocked) return { state: "blocked", pressure: 1.5, fills, notes, retryAt: new Date(Math.max(...resets)).toISOString() }
+  if (incomplete || !fills.length) return unknown("applicable usage is incomplete or needs refresh after reset")
+  return { state: "ok", pressure: pressures.reduce((a, b) => a + b, 0) / pressures.length, fills, notes }
+}
+/** Earliest readiness across accounts; latest blocking reset within each one. */
+export const earliestReset = (usages: ReadonlyArray<MemberUsage | undefined>, now: Date, threshold = 100): Date | undefined => {
+  const resets = usages.map(u => assessUsage(u, now, threshold).retryAt).filter((v): v is string => v !== undefined).map(Date.parse)
+  return resets.length ? new Date(Math.min(...resets)) : undefined
 }

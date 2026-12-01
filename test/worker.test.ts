@@ -11,13 +11,14 @@ const ctx = (overrides: Partial<Record<string, unknown>> = {}): PluginContext =>
   }) as unknown as PluginContext
 
 const request = {
+  now: "2026-11-30T12:00:00Z",
   companyId: "c1",
   agentId: "a1",
   taskKey: "iss_1",
   request: {
     memberOrder: ["m1"],
     lastMemberId: null,
-    candidates: [{ memberId: "m1", model: "claude-sonnet-5", provider: "acpx" }],
+    candidates: [{ memberId: "m1", model: "claude-sonnet-5", provider: "acpx", usage: { status: "ok" as const, checkedAt: "2026-11-30T12:00:00Z", limits: [{ id: "5h", label: "Five-hour", scope: null, windowSeconds: 18000, resetsAt: "2026-11-30T15:00:00Z", usedPercent: 20, remainingPercent: 80, limitReached: false }] } }],
   },
 }
 
@@ -35,7 +36,7 @@ describe("RouterHost route path", () => {
     expect(raced).toEqual({ kind: "selected", memberId: "m1", skipped: {} })
   })
 
-  it("still routes when every host read fails", async () => {
+  it("defers when every host read fails", async () => {
     const failing = {
       config: { get: async () => { throw new Error("config down") } },
       state: { get: async () => { throw new Error("state down") }, set: async () => { throw new Error("state down") } },
@@ -43,7 +44,7 @@ describe("RouterHost route path", () => {
     }
     const host = new RouterHost(ctx(failing))
     const result = await host.decide(request)
-    expect(result.kind).toBe("selected")
+    expect(result.kind).toBe("exhausted")
   })
 
   it("returns the reference rotation in dry run while recording our choice", async () => {
@@ -56,8 +57,8 @@ describe("RouterHost route path", () => {
         memberOrder: ["m1", "m2"],
         lastMemberId: "m1",
         candidates: [
-          { memberId: "m1", model: "claude-sonnet-5", provider: "acpx" },
-          { memberId: "m2", model: "claude-sonnet-5", provider: "acpx" },
+          { ...request.request.candidates[0]!, memberId: "m1" },
+          { ...request.request.candidates[0]!, memberId: "m2" },
         ],
       },
     })

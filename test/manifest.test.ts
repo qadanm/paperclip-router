@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest"
 import manifest from "../src/manifest.js"
+import { pluginManifestV1Schema } from "@paperclipai/shared"
 
 describe("plugin manifest", () => {
+  it("passes the installed-release manifest schema and pins its minimum host", () => {
+    expect(pluginManifestV1Schema.safeParse(manifest).success).toBe(true)
+    expect(manifest.minimumHostVersion).toBe("2026.1117.0")
+  })
   it("declares exactly the capabilities the plugin uses", () => {
     expect([...manifest.capabilities].sort()).toEqual([
       "ai.connections.route",

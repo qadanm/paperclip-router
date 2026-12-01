@@ -1,10 +1,10 @@
 import { definePlugin, runWorker } from "@paperclipai/plugin-sdk"
-import manifest from "./manifest.js"
-import { RouterHost, usageFrom, type RouterConfig } from "./host.js"
+import { RouterHost, usageFrom } from "./host.js"
+import { deferRoute } from "./core/decide.js"
 
 /**
  * The worker is a thin shell: it normalizes the host request, hands the decision
- * to RouterHost, and never lets an exception escape into a blocked run. Each
+ * to RouterHost, and defers admission when an exception prevents verification. Each
  * route call answers within the host's 5 second budget, so the only awaited
  * work is cached config, one issue lookup, and pure computation.
  */
@@ -35,21 +35,26 @@ const plugin = definePlugin({
   },
 
   async onRouteAiConnection(request) {
-    const first = request.candidates[0]
+    const now = new Date(request.now)
     try {
-      if (!host) {
-        return first ? { kind: "selected", memberId: first.member.id } : { kind: "unavailable", skipped: {} }
-      }
+      if (!host || !request.pool.enabled || request.pool.mode !== "usage_aware") return deferRoute(now, { pool: "router requires an enabled usage-aware pool and a ready worker" })
       const result = await host.decide({
         companyId: request.companyId,
         agentId: request.agentId,
         taskKey: request.taskKey,
         now: request.now,
+        thresholdPercent: request.pool.thresholdPercent,
         request: {
           pinnedMemberId: request.pinnedMemberId,
           memberOrder: request.memberOrder,
           lastMemberId: request.lastMemberId,
-          candidates: request.candidates.map((candidate) => ({
+          candidates: request.candidates.filter(candidate =>
+            candidate.member.profile.provider === "codex" &&
+            candidate.member.binding.provider === "openai" && candidate.member.binding.method === "subscription" &&
+            candidate.usage?.provider === "openai" && candidate.usage.method === "subscription" &&
+            candidate.usage.connectionId === candidate.member.binding.connectionId &&
+            candidate.usage.grantId === candidate.member.binding.grantId
+          ).map((candidate) => ({
             memberId: candidate.member.id,
             model: typeof candidate.runtimeConfig.model === "string" ? candidate.runtimeConfig.model : candidate.member.profile.model,
             provider: candidate.member.profile.provider,
@@ -59,7 +64,7 @@ const plugin = definePlugin({
       })
       return result
     } catch {
-      return first ? { kind: "selected", memberId: first.member.id } : { kind: "unavailable", skipped: {} }
+      return deferRoute(now, { pool: "router error; no account selected" })
     }
   },
 })

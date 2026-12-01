@@ -31,22 +31,24 @@
     "build": "node esbuild.config.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:protocol": "node --test scripts/worker-protocol.test.mjs",
+    "verify": "npm run check && npm run build && npm run test:protocol",
     "check": "npm run typecheck && npm run test",
     "prepublishOnly": "npm run check && npm run build"
   },
   "dependencies": {
-    "@paperclipai/plugin-sdk": "2026.1023.0",
-    "@paperclipai/shared": "2026.1023.0"
+    "@paperclipai/plugin-sdk": "2026.1117.0",
+    "@paperclipai/shared": "2026.1117.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "esbuild": "^0.27.7",
+    "esbuild": "0.28.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "typescript": "^5.9.0",
-    "vitest": "^3.2.0"
+    "vitest": "4.1.12"
   },
   "peerDependencies": {
     "react": ">=18"

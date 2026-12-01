@@ -13,6 +13,7 @@ const manifest: PaperclipPluginManifestV1 = {
   id: "qadan.paperclip-router",
   apiVersion: 1,
   version: "0.3.0",
+  minimumHostVersion: "2026.1117.0",
   displayName: "Smart Router",
   description:
     "Routes each task to the pool account and model that fits it, and explains the choice: task class with confidence, usage windows where the host reports them, and members held back after a rejection.",
@@ -39,11 +40,17 @@ const manifest: PaperclipPluginManifestV1 = {
   instanceConfigSchema: {
     type: "object",
     properties: {
+      cooldownClearedAt: {
+        type: "string",
+        default: "",
+        title: "Provider cooldown verified clear at (ISO timestamp)",
+        description: "Leave blank normally. After a provider quota/rate-limit failure, verify affected subscriptions are eligible again before acknowledging with the current timestamp. Fresh usage after this timestamp is still required.",
+      },
       dryRun: {
         type: "boolean",
         default: false,
         title: "Dry run",
-        description: "Record every decision, but keep Paperclip's own rotation. Use it for a week to compare.",
+        description: "Record decisions and rotate only among freshly observed eligible subscriptions. Admission limits and pins still apply.",
       },
       safetyMarginPercent: {
         type: "integer",
@@ -51,7 +58,7 @@ const manifest: PaperclipPluginManifestV1 = {
         maximum: 100,
         default: 85,
         title: "Safety margin",
-        description: "Skip a member whose weakest window is past this, when another member has room.",
+        description: "Fallback admission threshold; the pool thresholdPercent takes precedence. Every applicable usage window must be below it.",
       },
       memoryMinutes: {
         type: "integer",

@@ -13,6 +13,7 @@ const task = (tier: 1 | 2 | 3, kind: TaskClass["kind"] = "feature"): TaskClass =
 const c = (o: Partial<Candidate> & { memberId: string }): Candidate => ({
   model: "claude-sonnet-5",
   provider: "acpx",
+  usage: busy(20),
   ...o,
 })
 const busy = (usedPercent: number): MemberUsage => ({

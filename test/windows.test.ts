@@ -72,8 +72,8 @@ describe("earliestReset", () => {
     expect(earliestReset([a], now)?.toISOString()).toBe("2026-11-09T00:00:00.000Z")
   })
 
-  it("returns undefined when no blocking window resets in the future", () => {
+  it("schedules a conservative recheck when a blocked window has no future reset", () => {
     const a = usage({ limits: [win({ limitReached: true, resetsAt: "2026-11-01T00:00:00.000Z" })] })
-    expect(earliestReset([a], now)).toBeUndefined()
+    expect(earliestReset([a], now)?.toISOString()).toBe("2026-11-05T00:01:00.000Z")
   })
 })

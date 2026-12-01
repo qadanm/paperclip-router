@@ -1,45 +1,12 @@
-# Install
+# Install a reviewed local checkout
 
-## 1. Turn on connection routing
+The verified target for this correction is Paperclip 2026.1117.0 with Node.js 24.11 or later. Follow the build and staging installation commands in [README](../README.md#install). No npm publication is assumed.
 
-Router plugins only load while instance-wide AI connection routing is enabled. As an instance administrator:
+1. Use a separate staging instance with its own database and data directory. Confirm the explicit CLI API target before installing the local checkout.
+2. Confirm the experimental connection-router flag is enabled and the plugin is ready.
+3. Create a paused pool from existing authorized OpenAI subscription connections. Use Codex profiles, `usage_aware`, and an explicit admission threshold such as 85.
+4. Verify ownership, workspace access, model entitlements and provider-side billing controls. Do not copy credentials between instances or workspaces.
+5. Enable only after the applicable workload has been authorized. Dry run still routes work and can consume allowance.
+6. Preserve active task pins and sessions. Do not switch an exhausted task to another account as a recovery shortcut.
 
-```bash
-curl -X PATCH https://YOUR-PAPERCLIP-HOST/api/instance/settings/experimental \
-  -H "Content-Type: application/json" \
-  -d '{"enableAiConnectionRouters": true}'
-```
-
-## 2. Install the plugin
-
-```bash
-npx paperclipai plugin install @qadanm/paperclip-router
-```
-
-Or **Settings → Plugins → Install Plugin** and enter `@qadanm/paperclip-router`.
-
-## 3. Create a pool
-
-1. Open **Connectors** and choose **Smart Router pool → Add connection pool**.
-2. Select connected accounts. Each account becomes one member; choose the model for that member.
-3. Order the members. Ties rotate in this order.
-4. Set the pool mode to `usage_aware` so Paperclip attaches usage observations. Without it the router still works, from task tier and fairness only.
-5. Enable the pool.
-
-## 4. Point an agent at it
-
-Open the agent, set **AI connection** to the pool, and save. New tasks allocate against the pool; existing tasks keep their pinned member.
-
-## 5. Watch the first decisions
-
-**Smart Router** is now a row in the company sidebar, next to Tasks and Projects, with the router's mark. Open it there. (Its page is also reachable directly at `/:companyPrefix/router`.) Every allocation appears there with its reasons. If you want a comparison first, turn on **Dry run** in the plugin settings; decisions are recorded but Paperclip's reference rotation is used.
-
-## API equivalents
-
-```bash
-# list pools
-curl "$HOST/api/companies/$COMPANY/ai-connection-pools" -H "Authorization: Bearer $TOKEN"
-
-# inspection (usage observations per member)
-curl "$HOST/api/companies/$COMPANY/ai-connection-pools/$POOL/inspection" -H "Authorization: Bearer $TOKEN"
-```
+See [quota admission and compatibility](QUOTA-ADMISSION.txt) for cooldown holds, operator clearance, validation limits, and rollback. Supported usage inspection is non-inference; it does not prove an unrelated rate-limit cooldown has ended.

@@ -1,3 +1,5 @@
+> Historical upstream design record. The current quota admission contract and compatibility limits are documented in [QUOTA-ADMISSION.txt](QUOTA-ADMISSION.txt); current verified results are in [VALIDATION.txt](VALIDATION.txt). Older permissive routing descriptions below are superseded.
+
 # Paperclip Router Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

@@ -1,0 +1,71 @@
+QUOTA ADMISSION AND COMPATIBILITY
+
+Scope
+This correction is for authorized OpenAI subscription connections on Codex.
+The host remains responsible for ownership, company access, sharing, agent installs,
+harness compatibility, task pins, and the final authorization recheck. The router
+uses only the host-authorized candidates; it cannot manufacture access or allowance.
+No credential-reading or outbound HTTP capability is added.
+
+Admission
+The pool thresholdPercent is authoritative. Every applicable measured window must
+be strictly below it, including both five-hour and weekly windows when reported.
+allowed:false, limitReached:true, 100% use, zero remaining and absolute quota
+exhaustion deny admission. Conflicting metrics use the more restrictive value.
+Missing, malformed, incomplete, future-dated or older-than-60-second observations
+cause a wait. A cached window is not automatically refilled when its reset passes.
+Unknown scopes are included conservatively; unrelated code-review and paid-overage
+windows do not provide ordinary task capacity. No overage fallback is attempted.
+
+Retries and pins
+The host's exhausted/retryAt result schedules a recheck. It also represents admission
+that cannot currently be verified; it is not a claim that unknown allowance is zero.
+Use the latest blocking reset within an account and earliest readiness across
+accounts. Missing reset/evidence uses a 60-second recheck. Every recheck still needs
+fresh valid evidence. Healthy pins keep their account and runtime configuration;
+blocked, missing or unauthorized pins cannot move to another account. Pool profile
+edits apply to new allocations. Exceptions and failed admission-state reads defer.
+Dry run changes ranking only; it cannot bypass admission or switch a task's pin.
+
+Company-wide cooldown limitation
+The verified Paperclip 2026.1117.0 agent.run.failed event omits definitive connection
+identity and structured Retry-After. A provider_quota/quota_exhausted failure or
+rate-limit classification therefore persists a company-scoped admission hold.
+It can conservatively hold another pool in that company. It stops new router
+admissions; it does not stop already-running work or individual-account agents.
+
+Fresh usage observations report utilization and group admission. They do not prove
+that an unrelated request-rate cooldown has expired, identify the failed connection,
+or cover every account/provider potentially responsible for the event. They cannot
+safely clear this company-wide hold automatically. The hold is intentionally retained.
+After verifying actual provider clearance, an operator may set cooldownClearedAt to
+the current ISO timestamp. It must be after the hold and not in the future. The next
+admission still requires healthy usage measured at or after that acknowledgement.
+Do not acknowledge simply to continue through a provider restriction.
+Repeated/older events cannot shorten the hold; same-worker writes are serialized.
+Failed writes retain a local hold and fail the handler. Durable state and reliable
+event delivery remain host requirements, not guarantees supplied by this patch.
+
+Compatibility and validation boundaries
+SDK and shared dependencies are pinned to Paperclip 2026.1117.0; Node >=24.11 is
+required. This release declares that minimum host, but later releases are not
+implicitly verified. Personal/Plus and Business/team metadata are covered with
+independent connection/grant identities in simulations. Labels do not establish
+provider entitlement, independent allowance, permission to share, or a valid model.
+Actual workspace policy and entitlements must be checked through supported tooling.
+
+Included tests use synthetic data and in-memory host RPCs. Staging validation also
+used an isolated PostgreSQL database and installed host service with a staging-only
+fixture bridge. It did not run model inference or create real provider sessions.
+Retained binding/profile and persisted recovery evidence were tested; end-to-end
+provider conversation continuity, live retry dispatch and paid-work behavior were not.
+Observations do not reserve task allowance or control provider-side automatic billing.
+No unconditional production-readiness claim is made. See VALIDATION.txt.
+
+Rollback
+Stop new assignments to the experimental pool. Preserve pins and sessions while
+admitted work drains or waits for provider recovery. Restore only idle agents to
+recorded authorized connections, then disable the pool and plugin. Keep state for
+review. Do not purge pins, revoke credentials, or downgrade to a permissive policy
+as a way through a limit. Disable/uninstall while pinned work remains can defer its
+future turns and is not an interruption-free rollback.

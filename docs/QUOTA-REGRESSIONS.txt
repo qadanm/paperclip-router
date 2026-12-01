@@ -1,0 +1,34 @@
+DETERMINISTIC QUOTA POLICY REPRODUCTION
+
+These are synthetic pure-function inputs. No server, provider, credential, real
+account identifier, production configuration or inference request is involved.
+The ceiling is 85%, all members have the same model tier, and expiry weighting is
+zero so ranking ties cannot hide an admission error.
+
+Baseline: upstream f94e6cc7856b5008b73a752dc5d570833bb2a4d6.
+
+Case                          Baseline result              Corrected result
+95%/10% windows, healthy 40%   selected near-limit member   selected healthy member
+all members 95% or 96%         selected a member            defer
+100%, limitReached false      selected full member         defer
+missing usage                 selected unknown member      defer
+pin with explicit hard limit  selected exhausted pin       defer on same pin
+all explicit hard limits      defer                        defer (control)
+
+Reproduce from a corrected checkout on Node 24:
+  node scripts/reproduce-quota-policy.mjs /absolute/path/to/upstream-baseline
+  node scripts/reproduce-quota-policy.mjs
+The optional argument is a repository root. Use a baseline checkout at the exact
+commit above for the first command. The script reads only that checkout's pure
+routing modules; it performs no network or provider calls.
+
+Run the included regression tests:
+  pnpm test -- test/admission.test.ts test/decide.test.ts test/windows.test.ts test/worker.test.ts
+  pnpm run verify
+
+The unit/protocol tests additionally cover preservation of allowed:false during
+normalization, authoritative pool thresholds, stale or malformed observations,
+dry-run admission, identity mismatch, unauthorized/missing pins, concurrent holds,
+worker restart and conservative failure paths. The remaining cooldown contract
+limitation is documented in QUOTA-ADMISSION.txt. These results are not live model
+or production validation.

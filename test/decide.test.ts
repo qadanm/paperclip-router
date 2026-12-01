@@ -12,7 +12,7 @@ const policy: RankingPolicy = {
   expiryWeight: 1,
 }
 const task = (tier: 1 | 2 | 3, kind: TaskClass["kind"] = "feature"): TaskClass => ({ kind, tier, confidence: 0.9, signals: [] })
-const c = (o: Partial<Candidate> & { memberId: string }): Candidate => ({ model: "claude-sonnet-5", provider: "acpx", ...o })
+const c = (o: Partial<Candidate> & { memberId: string }): Candidate => ({ model: "claude-sonnet-5", provider: "acpx", usage: { ...blockedUsage(), limits: blockedUsage().limits.map(w => ({ ...w, usedPercent: 20, remainingPercent: 80, limitReached: false })) }, ...o })
 const blockedUsage = (): MemberUsage => ({
   status: "ok",
   checkedAt: "2026-11-05T00:00:00Z",
@@ -22,7 +22,7 @@ const blockedUsage = (): MemberUsage => ({
 const route = (input: Parameters<typeof decideRoute>[0]) => decideRoute(input)
 
 describe("decideRoute", () => {
-  it("always returns the pinned member", () => {
+  it("defers an exhausted pin rather than switching its account", () => {
     const result = route({
       request: { pinnedMemberId: "a", candidates: [c({ memberId: "a", usage: blockedUsage() })], memberOrder: ["a"], lastMemberId: null },
       task: task(3, "architecture"),
@@ -30,19 +30,18 @@ describe("decideRoute", () => {
       policy,
       now,
     })
-    expect(result).toEqual({ kind: "selected", memberId: "a", skipped: {} })
+    expect(result).toMatchObject({ kind: "exhausted", retryAt: "2026-11-08T00:00:00.000Z" })
   })
 
-  it("routes on tier and fairness when no usage is observed", () => {
+  it("defers when no usage is observed", () => {
     const result = route({
-      request: { candidates: [c({ memberId: "a", model: "claude-haiku-5" }), c({ memberId: "b" })], memberOrder: ["a", "b"], lastMemberId: null },
+      request: { candidates: [c({ memberId: "a", model: "claude-haiku-5", usage: undefined }), c({ memberId: "b", usage: undefined })], memberOrder: ["a", "b"], lastMemberId: null },
       task: task(2),
       memory: new Set(),
       policy,
       now,
     })
-    expect(result.kind).toBe("selected")
-    expect(result).toMatchObject({ memberId: "b" })
+    expect(result.kind).toBe("exhausted")
   })
 
   it("still routes when no member reaches the floor, recording the deviation", () => {
